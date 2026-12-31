@@ -54,7 +54,7 @@
     open() {
       if (this._db) return this._db;
       this._db = new Promise((res, rej) => {
-        const r = indexedDB.open('memory-board', 1);
+        const r = indexedDB.open('memory-board-2', 1);
         r.onupgradeneeded = () => r.result.createObjectStore('kv');
         r.onsuccess = () => res(r.result);
         r.onerror = () => rej(r.error);
@@ -98,7 +98,7 @@
     portrait = H > W * 1.15;
     U = portrait ? Math.min(W / BASE.h, H / BASE.w) : Math.min(W / BASE.w, H / BASE.h);
     U = clamp(U, 0.42, 1.7);
-    SLOT = 250 * U * (portrait ? 1.25 : 1);
+    SLOT = 290 * U * (portrait ? 1.3 : 1);
     DPR = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(W * DPR);
     canvas.height = Math.round(H * DPR);
@@ -107,15 +107,19 @@
     slotEl.style.width = slotEl.style.height = SLOT + 'px';
   }
   // positions are stored as fractions of a landscape screen; portrait swaps axes
-  const toScreen = (fx, fy) => (portrait ? { x: fy * W, y: fx * H } : { x: fx * W, y: fy * H });
-  const toFrac = (x, y) => (portrait ? { fx: y / H, fy: x / W } : { fx: x / W, fy: y / H });
+  const toScreen = (fx, fy) => (portrait ? { x: fy * W, y: (0.1 + fx * 0.9) * H } : { x: fx * W, y: fy * H });
+  const toFrac = (x, y) => (portrait ? { fx: (y / H - 0.1) / 0.9, fy: x / W } : { fx: x / W, fy: y / H });
 
   function homeTarget(c) {
     const p = toScreen(c.data.x, c.data.y);
     const w = (c.data.w || 150) * U * CARD_SCALE;
     return { x: p.x, y: p.y, w, h: w / (c.data.aspect || 1), r: c.data.rot || 0 };
   }
-  const centerTarget = () => ({ x: W / 2, y: H / 2, w: SLOT, h: SLOT, r: 0 });
+  // keep the photo's own shape in the centre, so nobody gets cropped
+  const centerTarget = (c) => {
+    const a = c.data.aspect || 1, s = SLOT * (tour ? 1.45 : 1.12);
+    return { x: W / 2, y: H / 2, w: a >= 1 ? s : s * a, h: a >= 1 ? s / a : s, r: 0 };
+  };
   const overSlot = (x, y) => Math.abs(x - W / 2) < SLOT / 2 + 8 && Math.abs(y - H / 2) < SLOT / 2 + 8;
 
   /* ======================================================================
@@ -202,6 +206,27 @@
       return ctx;
     },
 
+    // audio players are reused, so phones that only allow sound after a tap
+    // keep playing while "play my 2026" moves on by itself
+    pool: [],
+    player(ctx) {
+      if (this.pool.length) return this.pool.shift();
+      const el = new Audio();
+      let node = null;
+      try { node = ctx.createMediaElementSource(el); } catch (e) { /* plays without eq */ }
+      return { el, node };
+    },
+    unlock() {
+      const ctx = this.ensure();
+      if (!ctx) return;
+      const ps = [this.player(ctx), this.player(ctx), this.player(ctx)];
+      for (const p of ps) {
+        p.el.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+        p.el.play().catch(() => {});
+        if (p.node) this.pool.push(p);
+      }
+    },
+
     play(card) {
       const ctx = this.ensure();
       if (!ctx) return;
@@ -235,11 +260,12 @@
       if (!srcs.length) return generated();
 
       send.gain.value = 0.12;
-      const el = new Audio();
+      const { el, node } = this.player(ctx);
+      v.node = node;
       el.loop = true;
       el.preload = 'auto';
       v.el = el;
-      try { ctx.createMediaElementSource(el).connect(bus); } catch (e) { /* plays without eq */ }
+      if (node) node.connect(bus);
       let i = 0;
       const start = +card.data.start || 0;
       // remote streams need CORS mode so the equalizer can read them
@@ -256,12 +282,12 @@
         generated(); // song file not there yet → fall back to the photo's own tune
       };
       const end = +card.data.end || 0;
-      el.addEventListener('loadedmetadata', () => { if (start && start < el.duration) el.currentTime = start; });
+      el.onloadedmetadata = () => { if (start && start < el.duration) el.currentTime = start; };
       // play only the start→end section, on a loop (skipped for clips shorter than `end`)
       if (end > start) {
-        el.addEventListener('timeupdate', () => {
+        el.ontimeupdate = () => {
           if (el.duration > end && el.currentTime >= end) el.currentTime = start;
-        });
+        };
       }
       setSrc(srcs[0]);
       el.play().catch(() => {});
@@ -342,7 +368,11 @@
       v.timers.forEach(clearInterval);
       setTimeout(() => {
         v.nodes.forEach((n) => { try { n.stop(); } catch (e) { /* already stopped */ } });
-        if (v.el) { v.el.pause(); v.el.src = ''; }
+        if (v.el) {
+          v.el.onerror = v.el.onloadedmetadata = v.el.ontimeupdate = null;
+          v.el.pause();
+          if (v.node) { v.node.disconnect(); this.pool.push({ el: v.el, node: v.node }); }
+        }
         if (v.url) URL.revokeObjectURL(v.url);
         v.bus.disconnect();
       }, 650);
@@ -430,7 +460,7 @@
     el.className = 'card';
     el.innerHTML =
       `<div class="frame"><img alt="" draggable="false">` +
-      `<div class="overlay"><span class="song"></span><span class="cap"></span><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>` +
+      `<div class="overlay"><span class="month"></span><span class="song"></span><span class="cap"></span><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>` +
       `<button class="eject" type="button" aria-label="Put it back">${ICON.x}</button></div></div>` +
       `<div class="label"></div>` +
       `<div class="tools">` +
@@ -450,6 +480,7 @@
       flight: 1, mood: null, centered: false, dragging: false, overSlot: false, tilt: 0,
     };
     setCaption(c, data.caption || '');
+    if (data.month) el.querySelector('.month').textContent = data.month;
     if (data.song) el.querySelector('.song').textContent = '♪ ' + data.song;
     const t = homeTarget(c);
     Object.assign(c, { x: t.x, y: t.y, w: t.w, h: t.h });
@@ -538,8 +569,49 @@
     slotEl.classList.toggle('hot', on);
   }
 
+  /* ---------- play my 2026: every photo in order, with its song ---------- */
+  const TOUR_MS = 6000; // how long each photo stays in the centre
+  const playBtn = $('#play-btn');
+  let tour = null, tourMoving = false;
+
+  function startTour() {
+    if (!cards.length) return;
+    if (center) eject(center);
+    Sound.unlock();
+    tour = { list: [...cards], i: -1, left: 0, last: performance.now(), timer: 0 };
+    document.body.classList.add('touring');
+    playBtn.textContent = '\u25A0 stop';
+    tour.timer = setInterval(() => {
+      const now = performance.now(), dt = now - tour.last;
+      tour.last = now;
+      if (paused) return;
+      tour.left -= dt;
+      if (tour.left <= 0) nextInTour();
+    }, 100);
+    nextInTour();
+  }
+  function nextInTour() {
+    let c;
+    do { c = tour.list[++tour.i]; } while (c && !cards.includes(c));
+    if (!c) { stopTour(true); toast('hello, 2027 \uD83E\uDD42'); return; }
+    tour.left = TOUR_MS;
+    tourMoving = true;
+    setCenter(c);
+    tourMoving = false;
+  }
+  function stopTour(putBack) {
+    if (!tour) return;
+    clearInterval(tour.timer);
+    tour = null;
+    document.body.classList.remove('touring');
+    playBtn.textContent = '\u25B6\uFE0E play my 2026';
+    if (putBack && center) eject(center);
+  }
+  playBtn.addEventListener('click', () => { playBtn.blur(); tour ? stopTour(true) : startTour(); });
+
   function setCenter(c) {
     if (center === c) return;
+    if (tour && !tourMoving) stopTour(false); // picking a photo yourself takes over
     if (center) eject(center);
     center = c;
     c.centered = true;
@@ -554,6 +626,7 @@
 
   function eject(c, fly = true) {
     if (!c.centered) return;
+    if (tour && !tourMoving) stopTour(false);
     c.centered = false;
     c.el.classList.remove('is-center', 'paused');
     if (center === c) {
@@ -789,18 +862,13 @@
     }
   }
 
-  // each card ties to its nearest neighbour(s); every other card also ties to the slot
+  // one string runs through the year in order; every fourth card also ties to the slot
   function rebuildEdges() {
     const want = new Map();
-    const add = (a, b) => { const k = [a, b].sort().join('|'); if (!want.has(k)) want.set(k, [a, b]); };
+    const add = (a, b) => want.set([a, b].sort().join('|'), [a, b]);
     cards.forEach((c, i) => {
-      const others = cards
-        .filter((o) => o !== c)
-        .map((o) => ({ o, d: Math.hypot((o.data.x - c.data.x) * 1.84, o.data.y - c.data.y) }))
-        .sort((p, q) => p.d - q.d);
-      const k = 2;
-      for (let j = 0; j < Math.min(k, others.length); j++) add(c.data.id, others[j].o.data.id);
-      if (i % 2 === 0) add(c.data.id, 'slot');
+      if (cards[i + 1]) add(c.data.id, cards[i + 1].data.id);
+      if (i % 4 === 0) add(c.data.id, 'slot');
     });
     for (const k of [...ropes.keys()]) if (!want.has(k)) ropes.delete(k);
     for (const [k, [a, b]] of want) if (!ropes.has(k)) ropes.set(k, new Rope(a, b));
@@ -810,7 +878,7 @@
      frame loop
      ====================================================================== */
   function springCard(c) {
-    const t = c.centered && !c.dragging ? centerTarget() : homeTarget(c);
+    const t = c.centered && !c.dragging ? centerTarget(c) : homeTarget(c);
     const k = 0.085, d = 0.74;
     if (!c.dragging) {
       c.vx = c.vx * d + (t.x - c.x) * k; c.x += c.vx;
@@ -853,7 +921,7 @@
     for (const r of ropes.values()) {
       r.step(time);
       const strong = hot.has(r.a) || hot.has(r.b);
-      g2d.strokeStyle = strong ? 'rgba(206, 58, 158, 0.85)' : 'rgba(222, 110, 190, 0.62)';
+      g2d.strokeStyle = strong ? 'rgba(194, 52, 122, 0.9)' : 'rgba(217, 98, 159, 0.65)';
       g2d.lineWidth = (strong ? 1.6 : 1.15) * Math.max(U, 0.75);
       r.draw(g2d);
     }

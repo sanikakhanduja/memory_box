@@ -1,8 +1,8 @@
 :root {
   --u: 1;
-  --ink: #161618;
-  --muted: #9a9aa1;
-  --pink: 222, 92, 180;
+  --ink: #3a1626;
+  --muted: #80606e;
+  --pink: 194, 52, 122;
   --card-r: calc(var(--u) * 13px);
   --bw: calc(var(--u) * 4.5px);
 }
@@ -13,10 +13,10 @@ html, body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: radial-gradient(ellipse 80% 70% at 50% 45%, #fdfdfd 0%, #f3f3f4 55%, #e9e9eb 100%);
-  background-color: #f3f3f4;
+  background: radial-gradient(ellipse 80% 70% at 50% 45%, #fffaf4 0%, #fbf3ea 55%, #f3e6dc 100%);
+  background-color: #fbf3ea;
   color: var(--ink);
-  font-family: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-family: "Caveat", ui-sans-serif, system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   user-select: none;
   -webkit-user-select: none;
@@ -46,6 +46,7 @@ html, body {
   transition: color .2s;
 }
 .hdr .add:hover, .hdr .add:focus-visible { color: var(--ink); outline: none; }
+
 .hdr-actions { display: flex; gap: 14px; }
 #share-btn { color: rgba(var(--pink), .85); }
 #share-btn:hover, #share-btn:focus-visible { color: rgb(var(--pink)); }
@@ -328,3 +329,33 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   .slot, .frame, .tools, .toast { transition: none; }
 }
+
+/* ---------- 2026 reel look ---------- */
+.hdr { top: 14px; }
+.hdr h1 { font-size: 34px; font-weight: 700; line-height: 1; color: rgb(var(--pink)); }
+.hdr p { font-size: 19px; line-height: 1.1; }
+.hdr .add { margin-top: 5px; font-size: 18px; font-weight: 600; color: var(--muted); }
+.slot span { font-size: max(13px, calc(var(--u) * 22px)); line-height: 1.2; color: var(--muted); }
+.label { top: calc(100% + var(--u) * 3px); font-size: max(12px, calc(var(--u) * 20px)); font-weight: 600; line-height: 1.15; color: var(--ink); }
+.overlay { background: linear-gradient(to top, rgba(40,10,25,.68) 0%, rgba(40,10,25,0) 42%), linear-gradient(to bottom, rgba(40,10,25,.55) 0%, rgba(40,10,25,0) 34%); }
+.month { position: absolute; left: calc(var(--u) * 16px); top: calc(var(--u) * 8px); color: #fff; font-size: max(20px, calc(var(--u) * 40px)); font-weight: 700; line-height: 1.1; text-shadow: 0 1px 8px rgba(0,0,0,.4); }
+.cap { bottom: calc(var(--u) * 9px); max-width: 80%; font-size: max(14px, calc(var(--u) * 25px)); font-weight: 700; line-height: 1.2; }
+.song { bottom: calc(var(--u) * 41px); max-width: 80%; font-size: max(12px, calc(var(--u) * 18px)); line-height: 1.2; color: rgba(255,255,255,.9); }
+.eq { left: auto; right: calc(var(--u) * 16px); top: calc(var(--u) * 20px); bottom: auto; transform: none; }
+.toast { font-size: 18px; }
+.slot.filled { background: none; box-shadow: none; }
+.song, .cap { padding-right: 8px; }
+/* phones: cards sit close together, so captions show when a photo is opened */
+@media (max-aspect-ratio: 100/115) { .label:not([contenteditable="true"]) { opacity: 0; } }
+/* phone caption: let long ones use two lines */
+@media (max-aspect-ratio: 100/115) { .cap { white-space: normal; line-height: 1; } .song { bottom: auto; top: calc(var(--u) * 58px); } }
+
+/* ---------- play my 2026 ---------- */
+.hdr .play { display: block; pointer-events: auto; margin-top: 8px; padding: 5px 16px 6px; border: 0; border-radius: 999px; background: rgb(var(--pink)); color: #fff; font: inherit; font-size: 20px; font-weight: 700; line-height: 1.15; cursor: pointer; box-shadow: 0 4px 14px rgba(var(--pink), .3); transition: transform .15s; }
+.hdr .play:hover { transform: scale(1.04); }
+.hdr .play:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.frame, .label { transition: border-width .35s ease, border-radius .35s ease, box-shadow .25s ease, opacity .5s ease; }
+body.touring .card:not(.is-center):not(.dragging) .frame { opacity: .28; }
+body.touring .card:not(.is-center) .label { opacity: .2; }
+body.touring .slot { opacity: 0; }
+@media (max-aspect-ratio: 100/115) { .hdr .play { position: fixed; top: 20px; right: 16px; margin: 0; } body.touring .card:not(.is-center) .label { opacity: 0; } }
